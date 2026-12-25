@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="az">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VIRUS Admin</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:12px;background:#0d0d10;color:#fff;font:16px sans-serif;max-width:620px;margin:auto}
+h1{font-size:20px;margin:4px 0 12px}h1 b{color:#e0101c}
+section{border-top:3px solid #e0101c;background:#1a1a1f;padding:12px;margin-bottom:14px}
+h2{font-size:16px;margin:0 0 10px}
+label{display:block;font-size:13px;color:#aaa;margin-bottom:8px}
+input,select,button{font:inherit;color:#fff;background:#2a2a31;border:1px solid #44444d;border-radius:4px;padding:10px;width:100%;min-width:0}
+button{font-weight:700}button:active{background:#e0101c}
+.red{background:#e0101c}
+.row{display:flex;gap:8px;margin-bottom:8px;align-items:center}
+.row>*{flex:1}
+.big{font-size:34px;text-align:center}
+#msg{position:fixed;bottom:10px;left:50%;transform:translateX(-50%);background:#fff;color:#000;padding:8px 16px;border-radius:4px;display:none}
+</style>
+</head>
+<body>
+<h1><b>VIRUS</b> Admin panel</h1>
+<div id="app"></div>
+<div id="msg"></div>
+<script>
+const NTFY='https://ntfy.sh/virus-858d360f1a88961c';
+const KEY='virus_broadcast';
+const team=(n,r)=>({name:'Team '+n,logo:'',pts:0,w:0,l:0,rank:r});
+const squad=p=>[1,2,3,4].map(i=>({name:p+i,st:'alive'}));
+const DEF={title:'VIRUS TOURNAMENT',map:'WOW MAP',round:1,total:10,live:true,show:true,pubg:'',wow:'',logo:'',a:0,b:0,
+teams:[team('A',1),team('B',2),team('C',3),team('D',4)],pa:squad('A'),pb:squad('B')};
+const copy=o=>JSON.parse(JSON.stringify(o));
+const ch=window.BroadcastChannel?new BroadcastChannel(KEY):null;
+let S,armed=false;
+function load(){
+  let d={};try{d=JSON.parse(localStorage.getItem(KEY))||{}}catch(e){}
+  S=Object.assign(copy(DEF),d);render();
+}
+function save(){
+  try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){say('Yadda saxlanmadı. Daha kiçik şəkil seçin.')}
+  if(ch)ch.postMessage(S);
+  send();
+}
+let timer;
+function send(){
+  clearTimeout(timer);
+  timer=setTimeout(()=>{
+    // yüklənən fayl loqoları çox böyükdür, internetə yalnız fayl adı / URL gedir
+    const body=JSON.stringify(S,(k,v)=>typeof v==='string'&&v.startsWith('data:')?'':v);
+    fetch(NTFY,{method:'POST',body})
+      .then(r=>{if(!r.ok)say(r.status===429?'ntfy limiti doldu':'Göndərilmədi')})
+      .catch(()=>say('İnternet yoxdur, göndərilmədi'));
+  },1500);
+}
+function say(t){const m=document.getElementById('msg');m.textContent=t;m.style.display='block';clearTimeout(m.t);m.t=setTimeout(()=>m.style.display='none',2000)}
+const get=p=>p.split('.').reduce((o,k)=>o[k],S);
+function set(p,v){const k=p.split('.'),last=k.pop();k.reduce((o,x)=>o[x],S)[last]=v;save()}
+const esc=s=>String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
+const field=(label,p,num)=>`<label>${label}<input data-p="${p}" type="${num?'number':'text'}" value="${esc(get(p))}"></label>`;
+const logo=(label,p)=>`<label>${label}: fayl adı (a.png) və ya URL<input data-p="${p}" value="${esc(get(p).startsWith('data:')?'':get(p))}" placeholder="${get(p).startsWith('data:')?'Fayl seçilib':'https://...'}"></label><button data-clear="${p}">${label} sil</button><br><br>`;
+const btn=(t,a,cls='')=>`<button class="${cls}" data-a="${a}">${t}</button>`;
+const sec=(t,h)=>`<section><h2>${t}</h2>${h}</section>`;
+function score(k,i){
+  return `<div class="row">${btn('−1',k+':-1')}<div class="big">${esc(S.teams[i].name)}<br>${S[k]}</div>${btn('+1',k+':1','red')}</div>`;
+}
+function players(k,i){
+  return S[k].map((p,j)=>`<div class="row"><input data-p="${k}.${j}.name" value="${esc(p.name)}"><select data-p="${k}.${j}.st">${[['alive','Alive'],['knocked','Knocked'],['out','Eliminated']].map(o=>`<option value="${o[0]}"${p.st===o[0]?' selected':''}>${o[1]}</option>`).join('')}</select></div>`).join('');
+}
+function render(){
+  document.getElementById('app').innerHTML=
+  sec('Yayım',`<div class="row">${btn(S.live?'LIVE (açıq)':'OFFLINE','live',S.live?'red':'')}${btn(S.show?'Overlay-i gizlət':'Overlay-i göstər','show')}</div>`)+
+  sec('Hesab',score('a',0)+score('b',1)+`<div class="row">${btn('Raund −','round:-1')}<div class="big">${S.round}/${S.total}</div>${btn('Raund +','round:1')}</div><div class="row">${btn('Hesabı sıfırla','zero')}${btn('Hamı Alive','revive')}</div>`)+
+  sec('Team A oyunçuları',players('pa',0))+
+  sec('Team B oyunçuları',players('pb',1))+
+  sec('Turnir',field('Turnir adı','title')+field('Team A adı','teams.0.name')+field('Team B adı','teams.1.name')+field('Xəritə adı','map')+field('Ümumi raund sayı','total',1)+field('Hazırkı raund','round',1))+
+  sec('Komanda nəticələri',S.teams.map((t,i)=>field('Komanda adı',`teams.${i}.name`)+`<div class="row">${field('Xal',`teams.${i}.pts`,1)}${field('Qələbə',`teams.${i}.w`,1)}${field('Məğlubiyyət',`teams.${i}.l`,1)}${field('Sıra',`teams.${i}.rank`,1)}</div>`).join('<hr>'))+
+  sec('Loqolar',logo('PUBG Mobile','pubg')+logo('World of Wonder','wow')+logo('Turnir','logo')+S.teams.map((t,i)=>logo(esc(t.name),`teams.${i}.logo`)).join(''))+
+  sec('Yaddaş',`<div class="row">${btn('Yadda saxla','save','red')}${btn('Yenidən yüklə','load')}</div>${btn(armed?'Əminsiniz? Yenə basın':'Hər şeyi sıfırla','reset',armed?'red':'')}`);
+}
+addEventListener('input',e=>{
+  const p=e.target.dataset.p;if(!p)return;
+  set(p,e.target.type==='number'?Math.max(0,+e.target.value||0):e.target.value);
+  document.querySelectorAll(`[data-p="${p}"]`).forEach(x=>{if(x!==e.target)x.value=e.target.value});
+});
+addEventListener('change',e=>{
+  const p=e.target.dataset.f;
+  if(!p)return;
+  const file=e.target.files[0];if(!file)return;
+  const url=URL.createObjectURL(file),im=new Image();
+  im.onload=()=>{
+    const s=Math.min(1,240/Math.max(im.width,im.height)),c=document.createElement('canvas');
+    c.width=im.width*s;c.height=im.height*s;
+    c.getContext('2d').drawImage(im,0,0,c.width,c.height);
+    set(p,c.toDataURL('image/png'));URL.revokeObjectURL(url);render();say('Loqo əlavə edildi');
+  };
+  im.src=url;
+});
+addEventListener('click',e=>{
+  const d=e.target.dataset;
+  if(d.clear){set(d.clear,'');render();return}
+  if(!d.a)return;
+  const [a,n]=d.a.split(':');
+  if(a!=='reset')armed=false;
+  if(a==='a'||a==='b')S[a]=Math.max(0,S[a]+ +n);
+  if(a==='round')S.round=Math.max(1,S.round+ +n);
+  if(a==='live')S.live=!S.live;
+  if(a==='show')S.show=!S.show;
+  if(a==='zero'){S.a=0;S.b=0;S.round=1}
+  if(a==='revive')[...S.pa,...S.pb].forEach(p=>p.st='alive');
+  if(a==='load'){load();if(ch)ch.postMessage(S);send();say('Yükləndi');return}
+  if(a==='reset'){if(armed){S=copy(DEF);armed=false;say('Sıfırlandı')}else armed=true}
+  save();render();
+  if(a==='save')say('Yadda saxlanıldı');
+});
+load();
+send();
+</script>
+</body>
+</html>
